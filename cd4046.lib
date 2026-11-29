@@ -1,0 +1,50 @@
+* CD4046B micropower PLL, behavioural model (pin order = datasheet pin numbers 1-16)
+* Based on the design information in the TI CD4046B datasheet
+*   VCO:  f = fmin + (fmax-fmin)*VCOin/VDD
+*         fmin      = 1/(R2*(C1+32p))   (R2: pin 12, offset)
+*         fmax-fmin = 1/(R1*(C1+32p))   (R1: pin 11)
+*   PC1:  XOR (pin 2), PC2: edge-triggered phase-frequency detector with a three-state output (pin 13)
+*   PCP:  pin 1, high in lock (while the PC2 output is in high impedance)
+* Simplifications: VSS = 0 V; input thresholds at VDDN/2 (parameter VDDN, default 5 V);
+* output resistance about 1k (CD4000 series at 5 V); SIG IN is self-biased (400k/400k), COMP IN is a plain logic input.
+.subckt CD4046 PCP PC1 COMP VCOOUT INH C1A C1B VSS VCOIN SFOUT R1 R2 PC2 SIG ZEN VDD params: VDDN=5
+* ---------- VCO ----------
+* pin 11 follows VCOin and the R1 current is sensed across 1 ohm; pin 12 sits at VDD and the R2 current is sensed the same way
+B11 r1i VSS V=limit(V(VCOIN,VSS),0,V(VDD,VSS))
+Rs11 r1i R1 1
+B12 r2i VSS V=V(VDD,VSS)
+Rs12 r2i R2 1
+Cpar C1A C1B 32p
+Rlk1 C1A VSS 10Meg
+Rlk2 C1B VSS 10Meg
+Ex vx 0 C1A C1B 1
+* thresholds at +-VDD/4: half period = (VDD/2)*C/I, so f = I/(VDD*C)
+A1 vx 0 0 0 0 0 q 0 SCHMITT Vt=0 Vh={VDDN/4} Vhigh=1 Vlow=0 Trise=20n Tfall=20n
+Ben en 0 V=1-(V(INH,VSS)>{VDDN/2})
+Bc C1A C1B I=(V(r1i,R1)+V(r2i,R2))*(2*V(q)-1)*V(en)
+B4 vo VSS V=V(VDD,VSS)*V(q)*V(en)
+R4o vo VCOOUT 1k
+* source follower (demodulator output)
+B10 sfo VSS V=V(VCOIN,VSS)*V(en)
+R10 sfo SFOUT 1k
+* ---------- phase comparators ----------
+Rs1 SIG VDD 400k
+Rs2 SIG VSS 400k
+A4 SIG 0 0 0 0 0 sigd 0 BUF Ref={VDDN/2} Vhigh=1 Vlow=0
+A5 COMP 0 0 0 0 0 cmpd 0 BUF Ref={VDDN/2} Vhigh=1 Vlow=0
+* PC1: XOR
+A6 sigd cmpd 0 0 0 0 pc1i 0 XOR Ref=0.5 Vhigh=1 Vlow=0
+B2 pc1o VSS V=V(VDD,VSS)*V(pc1i)
+R2o pc1o PC1 1k
+* PC2: two D flip-flops reset by an AND gate, three-state output
+Vone one 0 1
+A7 one 0 sigd 0 rst 0 up 0 DFLOP Ref=0.5 Vhigh=1 Vlow=0
+A8 one 0 cmpd 0 rst 0 dn 0 DFLOP Ref=0.5 Vhigh=1 Vlow=0
+A9 up dn 0 0 0 0 rst 0 AND Ref=0.5 Vhigh=1 Vlow=0 Td=50n
+B13 VSS PC2 I=V(up)*(V(VDD)-V(PC2))/300 - V(dn)*(V(PC2)-V(VSS))/300
+B1 pcpo VSS V=V(VDD,VSS)*(1-V(up))*(1-V(dn))
+R1o pcpo PCP 1k
+* ---------- 5.2 V zener (pin 15) ----------
+Dz VSS ZEN DZ52
+.model DZ52 D(BV=5.2 IBV=1m)
+.ends CD4046

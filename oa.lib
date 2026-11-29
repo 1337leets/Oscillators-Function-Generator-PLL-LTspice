@@ -1,0 +1,37 @@
+* Op-amp models used by the schematics in this repository
+* OA: simple op-amp, Aol = 100 dB, GBW = 10 MHz, output clipped at +-13 V (assumes +-15 V supplies)
+.subckt OA inp inn out
+G1 0 x inp inn 1m
+Rx x 0 1e8
+Cx x 0 15.9p
+D1 x hi DI
+Vhi hi 0 13
+D2 lo x DI
+Vlo lo 0 -13
+E1 out 0 x 0 1
+.model DI D(Ron=1 Roff=1G Vfwd=0)
+.ends
+
+* OAS: the same op-amp with a 13 V/us slew-rate limit like a TL072 (this matters when it is used as a comparator)
+.subckt OAS inp inn out
+B1 0 x I=limit(1m*V(inp,inn),-0.207m,0.207m)
+Rx x 0 1e8
+Cx x 0 15.9p
+D1 x hi DI
+Vhi hi 0 13
+D2 lo x DI
+Vlo lo 0 -13
+E1 out 0 x 0 1
+.model DI D(Ron=1 Roff=1G Vfwd=0)
+.ends
+
+* Wrappers with the pin order of the LTspice symbol OpAmps/opamp.asy: 1 = inverting, 2 = non-inverting, 3 = output
+* TL072I: slew-rate limited version
+.subckt TL072I inn inp out params: Aol=100k GBW=10Meg
+X1 inp inn out OAS
+.ends
+
+* OAI: version without a slew-rate limit, used by the RC and Wien oscillators
+.subckt OAI inn inp out params: Aol=100k GBW=10Meg
+X1 inp inn out OA
+.ends

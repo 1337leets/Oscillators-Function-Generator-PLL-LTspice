@@ -1,0 +1,9 @@
+# LTspice output
+*.raw
+*.log
+*.net
+*.db
+*.fft
+*.plt
+# Python
+__pycache__/
