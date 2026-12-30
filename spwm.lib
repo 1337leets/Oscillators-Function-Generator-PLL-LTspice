@@ -1,0 +1,51 @@
+* Models for the SPWM schematics (spwm_sine_triangle, spwm_discrete_opamp, discrete_opamp_test)
+
+* Simple op-amp, GBW 3 MHz, 13 V/us, output about +-10.5 V
+* Pin order of the OpAmps\opamp symbol is 1 = (-), 2 = (+), 3 = output
+.subckt OPB inn inp out params: Aol=100k GBW=10Meg
+B1 0 x I=1.3m*tanh((V(inp)-V(inn))*1.45)
+Rx x 0 100Meg
+Cx x 0 100p
+Dh x vh DC
+Dl vl x DC
+Vh vh 0 10
+Vl vl 0 -10
+B2 o2 0 V=V(x)
+Ro o2 out 50
+.model DC D(Is=1e-12)
+.ends
+
+* My own op-amp with 10 BJTs (discrete_opamp_test.asc shows it transistor by transistor)
+* Pin order of the OpAmps\opamp2 symbol is 1 = (+), 2 = (-), 3 = V+, 4 = V-, 5 = output
+* CCOMP and RSHORT come from .param lines in the schematic
+.subckt bjtopamp p n cc ee o
+* reference current (24 - 0.65)/22k, about 1 mA
+Rref cc b1 22k
+Q5 b1 b1 ee QN
+* stage 1, differential pair with a tail current source and a current mirror load
+Q6 t b1 ee QN
+Re1 e1 t 470
+Re2 e2 t 470
+Q1 c1 p e1 QN
+Q2 c2 n e2 QN
+Q3 c2 c2 cc QP
+Q4 c1 c2 cc QP
+* stage 2, common emitter gain stage loaded by the current source Q8
+Q7 v1 c1 cc QP
+Q8 v2 b1 ee QN
+Cc v1 c1 {CCOMP}
+* bias for the output pair
+Da v1 vm D4148
+Db vm v2 D4148
+Rshort v1 v2 {RSHORT}
+* stage 3, complementary output pair
+Q9 cc v1 o1 QN
+R9 o1 o 22
+Q10 ee v2 o2 QP
+R10 o2 o 22
+.ends
+
+* Models close to the 2N3904, 2N3906 and 1N4148
+.model QN NPN(Is=6.7f Bf=300 Vaf=74 Ikf=66m Cje=4.5p Cjc=3.6p Tf=301p Tr=240n Rb=10)
+.model QP PNP(Is=1.4f Bf=180 Vaf=19 Ikf=80m Cje=8p Cjc=9.7p Tf=179p Tr=34n Rb=10)
+.model D4148 D(Is=2.52n Rs=0.568 N=1.752 Cjo=4p)

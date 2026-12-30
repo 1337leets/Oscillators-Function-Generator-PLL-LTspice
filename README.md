@@ -6,7 +6,7 @@
 
 This project is a series of oscillator circuits that I designed in LTspice while studying control theory. Each circuit is treated as a feedback system: the oscillation condition is found with the Routh-Hurwitz criterion, amplitude control loops and phase-locked loops are designed with the root locus, and every prediction is compared with a transistor-level simulation.
 
-The series starts with an RC phase-shift oscillator, continues with a Wien bridge under four kinds of amplitude control, and ends with a function generator built around a linear VCO and three phase-locked loops, the last of which uses a single CD4046 and can be built on a breadboard.
+The series starts with an RC phase-shift oscillator, continues with a Wien bridge under four kinds of amplitude control and a comparison of relaxation oscillators charged by a resistor and by current sources, and ends with a function generator built around a linear VCO and three phase-locked loops, the last of which uses a single CD4046 and can be built on a breadboard. A sine PWM generator puts the Wien bridge and the triangle generator together, once with a sine made by an op-amp that I built from ten transistors.
 
 Every schematic comes in two versions. The plain file has comments in Turkish and the `_EN` file has the same circuit with comments in English.
 
@@ -63,6 +63,23 @@ For a reference step from 5 V to 6 V the model predicts 21.9 % overshoot, a 95 m
 
 Three practical problems came up while building this circuit. The RC filter was first loaded by the controller input, which halved the measured amplitude and moved the target close to the rails. The source resistance of the gate divider then used up the whole range of the controller, so the bias needs a trimmer that also absorbs the wide pinch-off spread of the 2N3819. The third problem is not solved: after start-up or an interruption the integrator winds up and the output swings to the rails for a few hundred milliseconds before the loop takes over. This is a large-signal effect that the linear root locus cannot show.
 
+## Relaxation oscillators and current sources
+
+![Relaxation oscillator schematic](docs/schematics/relaxation_oscillator.png)
+
+A relaxation oscillator charges a capacitor until it reaches the upper threshold of a 74HC14 Schmitt trigger, then discharges it to the lower threshold. `relaxation_oscillator.asc` runs three of them side by side with the same control voltage Vk, stepped from 1 V to 5 V. The first charges the capacitor through a resistor, the second from an ideal current source I = Vk/200k, and the third from a single 2N3904 that sinks I = (Vk − 0.65 V)/Re. The 74HC14 has no LTspice model, so I wrote a behavioural one in `hc14.lib` with the thresholds of the NXP datasheet, 0.53·VCC and 0.32·VCC.
+
+| Vk | Resistor | Ideal current source | One transistor |
+|---|---|---|---|
+| 1.0 V | does not start | 246 Hz, 50 % | 1648 Hz |
+| 2.0 V | does not start | 492 Hz, 50 % | 5112 Hz |
+| 3.0 V | 552 Hz, 73 % | 739 Hz, 50 % | stopped |
+| 5.0 V | 1184 Hz, 42 % | 1233 Hz, 50 % | stopped |
+
+![Capacitor voltages, frequency and duty cycle](docs/relaxation_oscillator.png)
+
+Through a resistor the capacitor can never charge above Vk, so the circuit only starts once Vk passes the upper threshold of 2.65 V. Near that point the last part of the exponential is very slow, so the frequency rises steeply and the duty cycle falls from 82 % to 42 %. The ideal current source does not care about the capacitor voltage, its ramps are straight, the frequency is exactly proportional to Vk at 246 Hz/V and the duty cycle stays at 50 %. The transistor gives a straight ramp as well, and a diode resets the capacitor at once, which makes a sawtooth. Its frequency rises linearly by about 3.5 kHz per volt, but above 2.25 V the emitter voltage leaves too little room across the transistor, it saturates and the oscillation stops. This compliance limit is the price of a real current source.
+
 ## Function generator
 
 `function_generator.asc` is built from six blocks.
@@ -97,6 +114,40 @@ The minimum is narrow, and a 5 % change in the amplitude triples the distortion,
 ![Outputs of the function generator](docs/function_generator_waveforms.png)
 
 With a 1 kΩ load all three waveforms reach a fundamental of 3.82 V at amp = 0.8, the offset control moves the output by ±2.2 V, and the sine keeps its THD of 0.35 %. The feedback of the output amplifier is taken after the push-pull stage. When it is taken before the stage instead, the dead zone of the two transistors around zero is no longer corrected and the THD rises to 9.7 %.
+
+## Sine PWM
+
+![SPWM schematic](docs/schematics/spwm_sine_triangle.png)
+
+`spwm_sine_triangle.asc` compares a 48 Hz sine with a 2.1 kHz triangle, which is the way the gate signals of a single-phase inverter are made. The sine comes from a Wien bridge with diode amplitude control, the triangle from a Schmitt trigger and an integrator, and a third op-amp is the comparator. A two-stage RC filter after the comparator takes the sine back out of the PWM signal, standing in for the LC filter of a real inverter. A 10 kΩ pot sets the sine amplitude, which is the modulation index.
+
+| Quantity | Design | Simulation |
+|---|---|---|
+| Sine frequency, 1/(2πRC) | 48.2 Hz | 48.16 Hz |
+| Triangle frequency, Rb/(4·Ra·Ri·Ci) | 2083 Hz | 2087 Hz |
+| Triangle amplitude, 10.5 V·Ra/Rb | 7.0 V | 6.96 V |
+| Modulation index at POT = 0.6 | | 0.79 |
+| Recovered sine | 8.35 V | 8.13 V, THD 2.0 % |
+
+![PWM, recovered sine and spectrum](docs/spwm.png)
+
+The width of every pulse follows the instantaneous value of the sine, so the average of the PWM signal is the sine scaled by the comparator swing over the triangle peak. The spectrum shows the sine at 48 Hz and the carrier at 2.1 kHz with its sidebands, repeated at multiples of the carrier, and these are what the filter has to remove. The recovered sine is 3 % smaller than the prediction because the filter already attenuates 48 Hz a little. Most of its distortion comes from the sine itself, which the diodes flatten to a THD of 2.4 %. Above POT = 0.77 the sine peaks exceed the triangle, some pulses disappear and the modulation is overdriven.
+
+### Discrete op-amp
+
+![Discrete op-amp schematic](docs/schematics/discrete_opamp_test.png)
+
+To see what is inside an op-amp I built one from ten transistors in `discrete_opamp_test.asc`. A differential pair with a current mirror load forms the input stage, a common emitter stage loaded by a current source gives most of the gain, and a complementary emitter follower biased by two diodes drives the output. Cc is the Miller capacitor that sets the dominant pole. The schematic tests it as a non-inverting amplifier with a gain of 10 and as a unity-gain buffer, and it suggests two experiments, shorting the bias diodes (RSHORT = 1) and making Cc almost zero (CCOMP = 1p).
+
+| Version | Gain | THD at 5 V peak | Buffer step overshoot | 10 to 90 % rise |
+|---|---|---|---|---|
+| As drawn | 9.987 | 0.016 % | 0 % | 141 ns |
+| RSHORT = 1, no bias | 9.985 | 0.116 % | 0.8 % | 146 ns |
+| CCOMP = 1p | 9.987 | 0.011 % | 45.9 % | 4 ns |
+
+![Output error and step response of the discrete op-amp](docs/discrete_opamp.png)
+
+Without the bias diodes the output pair has a dead zone, and the output error shows a spike at every zero crossing, the same crossover distortion as a push-pull stage without bias. The loop gain hides most of it, but the THD still rises seven times. Without Cc the buffer becomes much faster and nearly unstable, with almost half of the step as overshoot and a ringing tail. `spwm_discrete_opamp.asc` uses this op-amp for the Wien bridge, and the sine comes out at 48.19 Hz with an amplitude 1 % lower and the same THD of 2.5 %.
 
 ## Phase-locked loops
 
@@ -164,20 +215,29 @@ The large step drives the phase error beyond the linear range of the detector, s
 | `pll_xor.asc` | PLL with an XOR phase detector | [view](docs/schematics/pll_xor.png) |
 | `pll_pfd.asc` | PLL with a phase-frequency detector | [view](docs/schematics/pll_pfd.png) |
 | `pll_cd4046.asc` | PLL with a CD4046, the breadboard version | [view](docs/schematics/pll_cd4046.png) |
+| `relaxation_oscillator.asc` | Relaxation oscillators charged by a resistor, an ideal current source and a transistor | [view](docs/schematics/relaxation_oscillator.png) |
+| `spwm_sine_triangle.asc` | Sine PWM with a Wien bridge, a triangle generator and a comparator | [view](docs/schematics/spwm_sine_triangle.png) |
+| `spwm_discrete_opamp.asc` | The same SPWM with the sine made by the discrete op-amp | [view](docs/schematics/spwm_discrete_opamp.png) |
+| `discrete_opamp_test.asc` | Op-amp built from 10 BJTs, tested as an amplifier and a buffer | [view](docs/schematics/discrete_opamp_test.png) |
 | `*_EN.asc` | The same schematics with comments in English |  |
 | `oa.lib` | Op-amp models (10 MHz, ±13 V output, optional 13 V/µs slew rate) |  |
 | `cd4046.lib`, `CD4046.asy` | Behavioural CD4046 model and its symbol |  |
+| `hc14.lib`, `HC14.asy` | Behavioural 74HC14 Schmitt trigger and its symbol |  |
+| `spwm.lib` | Op-amp model of the SPWM schematics and the discrete op-amp |  |
 | `scripts/root_locus.py`, `scripts/root_locus.m` | Root locus of the Wien amplitude loop |  |
 | `scripts/pll_design.py` | Loop design of the three PLLs |  |
 | `scripts/thd.py` | THD over a whole number of periods |  |
 | `scripts/pll_analysis.py` | Frequency, phase error and step response of a PLL run |  |
+| `scripts/relaxation_analysis.py` | Frequency and duty cycle of the relaxation oscillators |  |
+| `scripts/spwm_analysis.py` | Sine, triangle, PWM spectrum and recovered sine |  |
+| `scripts/discrete_opamp_analysis.py` | Gain, THD and step response of the discrete op-amp |  |
 | `scripts/ltspice_raw.py` | Reader for binary LTspice .raw files |  |
 
-All paths are relative, so the folder structure has to be kept for the schematics to run. The scripts read `.raw` files written with `.options plotwinsize=0`, which the PLL and Wien PI schematics already contain.
+All paths are relative, so the folder structure has to be kept for the schematics to run. The scripts read `.raw` files written with `.options plotwinsize=0`, which the PLL, Wien PI, SPWM and discrete op-amp schematics already contain.
 
 ## Models
 
-The op-amps in `oa.lib` are simple macromodels with a gain of 100 dB, a 10 MHz gain-bandwidth product and an output that clips at ±13 V. The version used in the function generator and the PLLs also has the 13 V/µs slew rate of a TL072. The CD4046 model is behavioural and covers the VCO, both phase comparators, the inhibit input, the source follower and the zener. The VCO of a real CD4046B can differ from the datasheet equations by around 20 % and varies between parts, so R1 may need a trimmer, while the loop itself corrects the difference. The transistors, diodes and the 2N3819 use the models from the LTspice library.
+The op-amps in `oa.lib` are simple macromodels with a gain of 100 dB, a 10 MHz gain-bandwidth product and an output that clips at ±13 V. The version used in the function generator and the PLLs also has the 13 V/µs slew rate of a TL072. The SPWM schematics use an even simpler op-amp from `spwm.lib`, with a 3 MHz gain-bandwidth product, a 13 V/µs slew rate and an output that clips at ±10.5 V. The CD4046 model is behavioural and covers the VCO, both phase comparators, the inhibit input, the source follower and the zener. The VCO of a real CD4046B can differ from the datasheet equations by around 20 % and varies between parts, so R1 may need a trimmer, while the loop itself corrects the difference. The 74HC14 model is behavioural as well and covers the two thresholds, the output resistance and the supply current. The transistors, diodes and the 2N3819 use the models from the LTspice library, except in the discrete op-amp, whose transistor models in `spwm.lib` are close to the 2N3904 and 2N3906.
 
 ## Earlier work
 

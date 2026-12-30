@@ -1,0 +1,16 @@
+* 74HC14, one Schmitt trigger inverter (the package has six, each one is a separate X)
+* Pin order is in out vcc gnd
+* Thresholds scaled to 5 V from the NXP 74HC14 typical values at 4.5 V and 6 V, VT+ = 0.53*VCC, VT- = 0.32*VCC
+* Output resistance about 35 ohm (VOH 4.32 V at 4 mA, 4.5 V). Source current flows from VCC, sink current into GND.
+* Shoot-through current while the input sits between the thresholds is an estimate (0.5 mA peak)
+.subckt HC14 in out vcc gnd
+Cin in gnd 3.5p
+Bcb vcc gnd I=0.5m*exp(-((V(in,gnd)-0.5*V(vcc,gnd))/0.5)*((V(in,gnd)-0.5*V(vcc,gnd))/0.5))
+Bst st gnd V=0.5+0.5*tanh(200*(V(in,gnd)-V(vcc,gnd)*(0.53-0.21*V(sd,gnd))))
+Rd st sd 1k
+Cd sd gnd 10p
+Bup vcc out I=(1-V(sd,gnd))*V(vcc,out)/35
+Bdn out gnd I=V(sd,gnd)*V(out,gnd)/35
+Co out gnd 5p
+Rleak out gnd 1G
+.ends HC14
